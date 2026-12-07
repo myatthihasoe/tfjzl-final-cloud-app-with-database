@@ -1,13 +1,7 @@
-import sys
 from django.utils.timezone import now
-try:
-    from django.db import models
-except Exception:
-    print("There was an error loading django modules. Do you have django installed?")
-    sys.exit()
-
+from django.db import models
+from django.core.validators import MinValueValidator
 from django.conf import settings
-import uuid
 
 
 # Instructor model
@@ -95,9 +89,42 @@ class Enrollment(models.Model):
     rating = models.FloatField(default=5.0)
 
 
-# One enrollment could have multiple submission
-# One submission could have multiple choices
-# One choice could belong to multiple submissions
-#class Submission(models.Model):
-#    enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE)
-#    choices = models.ManyToManyField(Choice)
+
+class Question(models.Model):
+    course = models.ForeignKey(Course, on_delete=models.CASCADE)
+    question_text = models.CharField(max_length=1000)
+    grade = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
+
+    class Meta:
+        ordering = ['pk']
+
+    def __str__(self):
+        return self.question_text
+
+    def is_get_score(self, selected_ids):
+        """Credit requires the exact, nonempty set of correct choices."""
+        choices = list(self.choice_set.all())
+        correct = {c.pk for c in choices if c.is_correct}
+        selected = {c.pk for c in choices if c.pk in selected_ids}
+        return bool(correct) and selected == correct
+
+
+class Choice(models.Model):
+    question = models.ForeignKey(Question, on_delete=models.CASCADE)
+    choice_text = models.CharField(max_length=1000)
+    is_correct = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['pk']
+
+    def __str__(self):
+        return self.choice_text
+
+
+class Submission(models.Model):
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE)
+    choices = models.ManyToManyField(Choice, blank=True)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f'Submission {self.pk} by {self.enrollment.user}'
